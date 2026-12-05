@@ -8,6 +8,7 @@
 
 - [版本说明、复用与构建部署](versions/liquid-hud/README.md)
 - [详细参数修改指南（中文）](versions/liquid-hud/PARAMETERS.zh-CN.md)：字符颜色、白色外发光、故障频率/形态、开始混乱的秒数、脉冲、HUD 和液态玻璃。
+- [本次发布记录与固定部署地址](versions/liquid-hud/DEPLOYMENT.md)
 - [单文件 HTML](versions/liquid-hud/dist/index.html)：下载后可离线打开。
 
 从仓库根目录运行 `node versions/liquid-hud/build.mjs`，会更新版本成品、`public/index.html` 和 `MFF-ASCII.html`。Cloudflare 使用直接上传，推送 GitHub 后仍需单独部署。
