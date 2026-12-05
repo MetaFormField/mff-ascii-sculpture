@@ -1,6 +1,6 @@
 const footer=document.createElement('footer');
 footer.style.cssText='position:fixed;left:20px;bottom:20px;z-index:3;pointer-events:none;color:#fff;font:12px/1.5 "Courier New",monospace;letter-spacing:.04em;text-shadow:0 0 5px #777';
-footer.innerHTML='<div id="footer-credit" style="opacity:0;transition:opacity 1s ease">xuan &amp; Metaform Field LAB</div><div id="footer-title" style="opacity:0;transition:opacity .35s ease" aria-label="ASCII Responsive 01"></div>';
+footer.innerHTML='<div id="footer-credit" style="opacity:0;transition:opacity 1s ease">xuan &amp; Metaform Field LAB</div><div id="footer-title" style="opacity:0;transition:opacity .35s ease" aria-label="ASCII sculpture 01"></div>';
 document.body.appendChild(footer);
 const footerCredit=footer.querySelector('#footer-credit'),footerTitle=footer.querySelector('#footer-title');
 const footerStart=performance.now(),footerTarget='ASCII sculpture 01',footerGlyphs='01#%/\\<>_+*';
