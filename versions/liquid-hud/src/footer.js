@@ -3,7 +3,7 @@ footer.style.cssText='position:fixed;left:20px;bottom:20px;z-index:3;pointer-eve
 footer.innerHTML='<div id="footer-credit" style="opacity:0;transition:opacity 1s ease">xuan &amp; Metaform Field LAB</div><div id="footer-title" style="opacity:0;transition:opacity .35s ease" aria-label="ASCII Responsive 01"></div>';
 document.body.appendChild(footer);
 const footerCredit=footer.querySelector('#footer-credit'),footerTitle=footer.querySelector('#footer-title');
-const footerStart=performance.now(),footerTarget='ASCII Responsive 01',footerGlyphs='01#%/\\<>_+*';
+const footerStart=performance.now(),footerTarget='ASCII sculpture 01',footerGlyphs='01#%/\\<>_+*';
 let footerLastStep=-1;
 function animateFooter(now){
  const elapsed=now-footerStart;

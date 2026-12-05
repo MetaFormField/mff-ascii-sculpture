@@ -54794,18 +54794,17 @@ canvas.addEventListener('keydown',e=>{
 });
 const glitch={next:performance.now()+5500,start:-10000,duration:280,count:0,strength:0,band:.4,mode:0,seed:0};
 const cycle={start:performance.now(),elapsed:0,index:0,phase:0,level:0,stage:'quiet',emitted:-1,autoPulses:0};
-const xuanFault={next:performance.now()+3900,start:-1,x:-10,y:-10,count:0};
+const xuanFault={start:-1,x:-10,y:-10,count:0,cycleIndex:-1};
 function updateXuanFault(now){
  if(reduced.matches||cycle.phase<3.5||cycle.phase>=9.7)return;
- if(!paused&&now>=xuanFault.next){
+ if(!paused&&xuanFault.cycleIndex!==cycle.index){
   xuanFault.x=-10;xuanFault.y=-10;
   for(let attempt=0;attempt<60;attempt++){
    const x=Math.floor(cols*(.14+Math.random()*.72)),y=Math.floor(rows*(.16+Math.random()*.68));
    const id=ids[((rows-y-1)*cols+x)*4];
    if(id&&x+3<cols&&[1,2,3].every(d=>ids[((rows-y-1)*cols+x+d)*4]===id)){xuanFault.x=x;xuanFault.y=y;break;}
   }
-  xuanFault.start=now;xuanFault.count++;
-  xuanFault.next=now+1150+Math.random()*1550;
+  xuanFault.start=now;xuanFault.count++;xuanFault.cycleIndex=cycle.index;
  }
 }
 function updateCycle(now){
@@ -54902,8 +54901,9 @@ function render(now){
   const burst=faultMask(x,y)||(chaos>.03&&(tearing||cellNoise<chaos*.7));
   const signal=(x*73+y*31+tick*19)%101;
   const xuanAge=now-xuanFault.start,xuanIndex=x-xuanFault.x;
-  const xuanCell=cycle.phase<9.7&&y===xuanFault.y&&xuanIndex>=0&&xuanIndex<4&&xuanAge>=0&&xuanAge<610;
-  const violet=xuanCell||(wave>.15&&signal<7)||(burst&&signal<48+chaos*22)||(glitch.strength>.25&&signal<8);
+  const xuanCell=cycle.phase<9.7&&y===xuanFault.y&&xuanIndex>=0&&xuanIndex<4&&xuanAge>=0&&xuanAge<3480;
+  const xuanPurple=xuanCell&&xuanAge<1480;
+  const violet=xuanPurple||(!xuanCell&&((wave>.15&&signal<7)||(burst&&signal<48+chaos*22)||(glitch.strength>.25&&signal<8)));
   const violetColor=violets[(signal+glitch.seed+tick)%violets.length];
   if(violet)violetCells++;
   if(windAge===0&&burst&&signal<(glitch.mode===1?18:5))continue;
@@ -54930,13 +54930,13 @@ function render(now){
    ctx.fillStyle='#79aaff';ctx.fillText(char,px+slip+.85,py+.15);
    ctx.globalAlpha=.08*remaining;ctx.fillStyle='#a3ffc7';ctx.fillText(char,px+slip,py-.4);
   }
-  ctx.globalAlpha=clamp(.30+Math.pow(ink,.6)*.70+scanEnergy*.10,.30,1);ctx.fillStyle=xuanCell?'#6000e8':violet?violetColor:'#ffffff';
+  ctx.globalAlpha=clamp(.30+Math.pow(ink,.6)*.70+scanEnergy*.10,.30,1);ctx.fillStyle=xuanPurple?'#6000e8':violet?violetColor:'#ffffff';
   if(violet)ctx.globalAlpha=.9;
   ctx.globalAlpha*=flicker;
   if(burst){const alpha=ctx.globalAlpha;ctx.globalAlpha=alpha*.32*faultStrength;
    ctx.fillStyle='#ff526e';ctx.fillText(char,px+slip+cw*(.5+chaos*3),py);ctx.fillStyle='#55bfff';ctx.fillText(char,px+slip-cw*(.5+chaos*3),py);
-   ctx.fillStyle=xuanCell?'#6000e8':violet?violetColor:'#ffffff';ctx.globalAlpha=alpha;}
-  if(x===Math.floor(hud.x/cw)&&y===Math.floor(hud.y/ch)){hud.color=xuanCell?'#6000e8':violet?violetColor:'#ffffff';hud.alpha=ctx.globalAlpha;}
+   ctx.fillStyle=xuanPurple?'#6000e8':violet?violetColor:'#ffffff';ctx.globalAlpha=alpha;}
+  if(x===Math.floor(hud.x/cw)&&y===Math.floor(hud.y/ch)){hud.color=xuanPurple?'#6000e8':violet?violetColor:'#ffffff';hud.alpha=ctx.globalAlpha;}
   markHudGlyph(px+slip,py,burst?cw*(.5+chaos*3):0);
   ctx.fillText(char,px+slip,py);visibleCells++;
  }
@@ -55135,7 +55135,7 @@ footer.style.cssText='position:fixed;left:20px;bottom:20px;z-index:3;pointer-eve
 footer.innerHTML='<div id="footer-credit" style="opacity:0;transition:opacity 1s ease">xuan &amp; Metaform Field LAB</div><div id="footer-title" style="opacity:0;transition:opacity .35s ease" aria-label="ASCII Responsive 01"></div>';
 document.body.appendChild(footer);
 const footerCredit=footer.querySelector('#footer-credit'),footerTitle=footer.querySelector('#footer-title');
-const footerStart=performance.now(),footerTarget='ASCII Responsive 01',footerGlyphs='01#%/\\<>_+*';
+const footerStart=performance.now(),footerTarget='ASCII sculpture 01',footerGlyphs='01#%/\\<>_+*';
 let footerLastStep=-1;
 function animateFooter(now){
  const elapsed=now-footerStart;
