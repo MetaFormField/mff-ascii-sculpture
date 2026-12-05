@@ -1,0 +1,11 @@
+import fs from 'node:fs';
+import path from 'node:path';
+const dir=import.meta.dirname,repo=path.resolve(dir,'../..');
+const read=n=>fs.readFileSync(path.join(dir,'src',n),'utf8');
+let three=fs.readFileSync(path.join(repo,'public/vendor/three.module.js'),'utf8');
+three=three.replace(/export\s*\{([^}]+)\};?\s*$/,'return {$1};');
+const script=`const THREE=(()=>{${three}})();\n${read('sculpture.js').replace(/^import[^\n]+\n/,'')}\n${read('effects.js')}\n${read('glass-hud.js')}`.replace(/<\/script/gi,'<\\/script');
+const html=read('template.html').replace('<script type="module" src="./main.js"></script>',()=>`<script type="module">${script}</script>`);
+fs.mkdirSync(path.join(dir,'dist'),{recursive:true});
+for(const output of [path.join(dir,'dist/index.html'),path.join(repo,'public/index.html'),path.join(repo,'MFF-ASCII.html')])fs.writeFileSync(output,html);
+console.log('Built self-contained HTML: versions/liquid-hud/dist/index.html, public/index.html, MFF-ASCII.html');
