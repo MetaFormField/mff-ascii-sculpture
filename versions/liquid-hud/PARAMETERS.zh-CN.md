@@ -4,16 +4,25 @@
 
 以下路径均相对于仓库根目录。用编辑器搜索下面的变量名或函数名即可找到；数字单位和影响见各节。先保存一份备份，修改后执行 `node versions/liquid-hud/build.mjs`，打开 `versions/liquid-hud/dist/index.html` 检查，再部署。
 
-## 1. 字符颜色与白色外发光
+## 字符大小
+
+打开 `versions/liquid-hud/src/effects.js`，在 `resize()` 中找到：
+
+```js
+ch=clamp(Math.min(w,h)/60,11,13);cw=ch/1.6;
+```
+
+`ch` 是字符字号（CSS 像素），当前上限为 **13px**，视窗较小时下限为 **11px**。把 `13` 改大可增大常规视窗字号；把 `11` 改大可增大小视窗字号。`/60` 决定字号随视窗短边变化的速度，数字越小，越早达到上限。`cw=ch/1.6` 是字符网格的横向间距，维持现有宽高比例。修改后从仓库根目录运行 `node versions/liquid-hud/build.mjs` 重新生成网页。
+
+## 1. 字符颜色
 
 文件：`versions/liquid-hud/src/effects.js`，函数 `render()`。
 
-- 普通字符色在两处 `ctx.fillStyle=violet?violetColor:'#ffffff'`，两处都修改，避免故障绘制后恢复成旧色。
-- `glow(char,px+slip,py,ink,'#ffffff')` 最后一个参数是外发光颜色；保持 `#ffffff` 就是纯白辉光，不会染黄。
+- 普通字符色在 `render()` 的 `ctx.fillStyle=xuanCell?'#6000e8':violet?violetColor:'#ffffff'` 中。修改末尾 `#ffffff` 即可改变普通字符颜色；故障字符和局部 `xuan` 有各自的颜色设置。
 - `const violets=[...]` 是故障紫色调色板，当前包括 `#6000e8`、`#730aee`、`#8a35ff`、`#5314cf`、`#a05cff`；可添加、删除颜色。
 - 故障以外的 RGB 边缘色散色在 `if(edge&&ink>.12)` 中：`#ff7867`、`#79aaff`、`#a3ffc7`。其透明度约 `.14+ink*.13`；调低可减弱彩边。
 
-同文件 `glow()` 中 `.48,.98` 是开始发光到完全发光的亮度阈值，`energy*.62` 是发光源强度。`render()` 末尾两层 Bloom：`globalAlpha=.42 / blur(3px)` 为近辉光，`.26 / blur(12px)` 为外层氛围。提高透明度或模糊半径会更亮、更散，也更容易盖住字符。
+当前版本未绘制外发光层；仅保留字符本身和轻微 RGB 边缘色散。
 
 ## 2. 普通短故障频率与持续时间
 

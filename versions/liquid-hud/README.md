@@ -2,13 +2,14 @@
 
 外网预览：https://mff-ascii-sculpture.pages.dev/
 
-下次复用从本目录 `versions/liquid-hud/` 开始。此目录是当前液态玻璃 HUD + 自动故障恢复循环版本；旧版 `public/main.js` 仅作基础模型历史参考，不是当前效果的修改入口。
+下次复用从本目录 `versions/liquid-hud/` 开始。此目录是当前 ASCII 雕塑、HUD 与自动故障恢复循环版本；旧版 `public/main.js` 仅作基础模型历史参考，不是当前效果的修改入口。
 
 ## 文件与复用
 
 - `src/sculpture.js`：Three.js 场景、灯光、MFF 轮廓与圆润倒角模型。
-- `src/effects.js`：字符映射、白色辉光、点击表面脉冲、故障、扫描、自动故障恢复时间轴和输入交互。
-- `src/glass-hud.js`：默认随机 HUD、指针 HUD、WebGL2 透镜折射、彩虹色散与双层菲涅尔边缘。
+- `src/effects.js`：字符映射、尺寸、点击表面脉冲、故障、扫描、自动故障恢复时间轴和输入交互。
+- `src/flat-hud.js`：默认随机 HUD、指针 HUD 和引线。
+- `src/footer.js`：左下角页脚与文字修复动画。
 - `src/template.html`：页面外壳与 CSS。
 - `build.mjs`：零构建依赖的 Node.js 打包脚本；复用仓库 `public/vendor/three.module.js`，请保留该库和许可证。
 - `dist/index.html`：可直接双击、离线使用的完整单文件成品。

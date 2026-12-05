@@ -99,7 +99,7 @@ const qa={pulseCount:0,peakWaveCells:0,peakViolet:0,minPressure:0,maxPressure:0,
 function resize(){
  w=innerWidth;h=innerHeight;dpr=Math.min(devicePixelRatio||1,2);
  canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
- cw=clamp(Math.min(w,h)/192,3.1,6.0);ch=cw*1.6;
+ ch=clamp(Math.min(w,h)/60,11,13);cw=ch/1.6;
  cols=Math.ceil(w/cw);rows=Math.ceil(h/ch);target.setSize(cols,rows);
  pixels=new Uint8Array(cols*rows*4);ids=new Uint8Array(cols*rows*4);contactField=new Float32Array(cols*rows);
  camera.aspect=w/h;camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(1180*Math.max(1,h/w)/(2*2450)));camera.updateProjectionMatrix();
@@ -155,6 +155,7 @@ function launchPulse(x,y,automatic=false){
 const hud={x:-100,y:-100,touch:false,engaged:false,active:false,next:0,chars:'',color:'#FFFFFF',alpha:1,params:[]};
 function trackHUD(e){hud.x=e.clientX;hud.y=e.clientY;hud.touch=e.pointerType==='touch';}
 const pointers=new Map();let pinch=0,clickStart=null,dragged=false;
+canvas.addEventListener('pointerenter',trackHUD);
 canvas.addEventListener('pointerdown',e=>{
  trackHUD(e);hud.engaged=!!objectAt(Math.floor(hud.x/cw),Math.floor(hud.y/ch));
  canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
@@ -183,13 +184,27 @@ canvas.addEventListener('keydown',e=>{
 });
 const glitch={next:performance.now()+5500,start:-10000,duration:280,count:0,strength:0,band:.4,mode:0,seed:0};
 const cycle={start:performance.now(),elapsed:0,index:0,phase:0,level:0,stage:'quiet',emitted:-1,autoPulses:0};
+const xuanFault={next:performance.now()+3900,start:-1,x:-10,y:-10,count:0};
+function updateXuanFault(now){
+ if(reduced.matches||cycle.phase<3.5||cycle.phase>=9.7)return;
+ if(!paused&&now>=xuanFault.next){
+  xuanFault.x=-10;xuanFault.y=-10;
+  for(let attempt=0;attempt<60;attempt++){
+   const x=Math.floor(cols*(.14+Math.random()*.72)),y=Math.floor(rows*(.16+Math.random()*.68));
+   const id=ids[((rows-y-1)*cols+x)*4];
+   if(id&&x+3<cols&&[1,2,3].every(d=>ids[((rows-y-1)*cols+x+d)*4]===id)){xuanFault.x=x;xuanFault.y=y;break;}
+  }
+  xuanFault.start=now;xuanFault.count++;
+  xuanFault.next=now+1150+Math.random()*1550;
+ }
+}
 function updateCycle(now){
  if(reduced.matches){cycle.level=0;cycle.stage='reduced-motion';return;}
  cycle.elapsed=(now-cycle.start)/1000;cycle.index=Math.floor(cycle.elapsed/26);cycle.phase=cycle.elapsed%26;
  const p=cycle.phase;
- cycle.level=p<10?0:p<18?Math.pow((p-10)/8,1.65):p<23.1?1:0;
- cycle.stage=p<10||p>=23.1?'quiet':p<18?'escalating':p<20?'chaos':'surface-recovery';
- if(p>=20&&p<23.1&&cycle.emitted!==cycle.index){launchPulse(w/2,h/2,true);cycle.emitted=cycle.index;cycle.autoPulses++;}
+ cycle.level=p<10?0:p<18?Math.pow((p-10)/8,1.65):p<21.55?1:0;
+ cycle.stage=p<10||p>=21.55?'quiet':p<18?'escalating':p<18.45?'chaos':'surface-recovery';
+ if(p>=18.45&&p<21.55&&cycle.emitted!==cycle.index){launchPulse(w/2,h/2,true);cycle.emitted=cycle.index;cycle.autoPulses++;}
 }
 function updateGlitch(now){
  if(paused||reduced.matches){glitch.strength=0;glitch.next=now+5500;return;}
@@ -206,7 +221,7 @@ function updateScan(now){
 }
 function scanAt(y){let strength=0;for(const head of scan.heads){const d=(y-head.y)/.021;strength=Math.max(strength,Math.exp(-d*d)*head.fade);}return strength;}
 function glow(char,x,y,ink,color){
- const energy=THREE.MathUtils.smoothstep(ink,.48,.98);if(energy<=0)return;
+ const energy=THREE.MathUtils.smoothstep(ink,.22,.98);if(energy<=0)return;
  bloomCtx.globalAlpha=energy*.62;bloomCtx.fillStyle=color;bloomCtx.fillText(char,x,y);emissiveCells++;
 }
 const violets=['#6000e8','#730aee','#8a35ff','#5314cf','#a05cff'];
@@ -220,6 +235,10 @@ function faultMask(x,y){
   case 3:return Math.abs(ny-glitch.band)<.075&&x%7<4;
   default:return (x*31+y*17+glitch.seed)%97<12;
  }
+}
+function signalNoise(x,y,step){
+ const bits=Math.imul(x+1,73856093)^Math.imul(y+1,19349663)^Math.imul(step+1,83492791);
+ return ((Math.imul(bits^(bits>>>13),1274126177)>>>8)&65535)/65536;
 }
 function render(now){
  requestAnimationFrame(render);const rawDt=last?(now-last)/1000:0;
@@ -243,7 +262,9 @@ function render(now){
  renderer.readRenderTargetPixels(target,0,0,cols,rows,ids);group.children.forEach((m,i)=>m.material=surfaces[i]);renderer.shadowMap.autoUpdate=true;
  renderer.setRenderTarget(null);updateContactField();
  ctx.globalAlpha=1;ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);bloomCtx.clearRect(0,0,w,h);emissiveCells=seamCells=0;
- let waveCells=0,violetCells=0,visibleCells=0;const tick=Math.floor(now/110);
+ let waveCells=0,violetCells=0,visibleCells=0,windCells=0;const tick=Math.floor(now/110);
+ updateXuanFault(now);
+ clearHudOccupancy();
  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
   const index=y*cols+x,i=((rows-y-1)*cols+x)*4,id=ids[i];if(!id)continue;
   let l=(pixels[i]*.2126+pixels[i+1]*.7152+pixels[i+2]*.0722)/255;
@@ -252,46 +273,71 @@ function render(now){
   const ink=clamp(Math.pow(l*2.05,.86)+scanEnergy*.16,0,1);
   let char=ramp[Math.max(1,Math.min(ramp.length-1,Math.floor(ink*(ramp.length-1))))];
   const wave=ids[i+1]/255,pressure=(ids[i+2]/255-.5)*128;
-  const chaos=cycle.level*(1-ids[i+3]/255),hash=(x*47+y*83+tick*23)%101;
+  const restored=ids[i+3]/255,chaos=cycle.level*(1-restored);
   if(wave>.08){waveCells++;qa.minPressure=Math.min(qa.minPressure,pressure);qa.maxPressure=Math.max(qa.maxPressure,pressure);}
-  const burst=faultMask(x,y)||(chaos>.03&&hash<chaos*95);
+  // Lose horizontal sync in discrete runs, then let unstable glyphs drop out.
+  const tearStep=Math.floor((now+37)/147),cellStep=Math.floor((now+y*3+x*5)/132);
+  const band=Math.floor((y+(tearStep%5))/4);
+  const bandNoise=signalNoise(0,band,tearStep),cellNoise=signalNoise(x,y,cellStep);
+  const tearing=bandNoise<chaos*.92;
+  // Each glyph has one launch time and a fixed destination per cycle.
+  const windSeed=cycle.index*7+id;
+  const launch=15.35+signalNoise(x,y,windSeed)*3.15;
+  const duration=.65+signalNoise(x,y,windSeed+2)*.85;
+  const windAge=cycle.level>0?clamp((cycle.phase-launch)/duration,0,1):0;
+  const wind=windAge*(1-restored);
+  const remaining=1-THREE.MathUtils.smoothstep(wind,.25,.99);
+  if(remaining<=0)continue;
+  if(wind>.02)windCells++;
+  const burst=faultMask(x,y)||(chaos>.03&&(tearing||cellNoise<chaos*.7));
   const signal=(x*73+y*31+tick*19)%101;
-  const violet=(wave>.15&&signal<7)||(burst&&signal<48+chaos*22)||(glitch.strength>.25&&signal<8);
+  const xuanAge=now-xuanFault.start,xuanIndex=x-xuanFault.x;
+  const xuanCell=cycle.phase<9.7&&y===xuanFault.y&&xuanIndex>=0&&xuanIndex<4&&xuanAge>=0&&xuanAge<610;
+  const violet=xuanCell||(wave>.15&&signal<7)||(burst&&signal<48+chaos*22)||(glitch.strength>.25&&signal<8);
   const violetColor=violets[(signal+glitch.seed+tick)%violets.length];
   if(violet)violetCells++;
-  if(burst&&signal<(glitch.mode===1?18:5)+chaos*18)continue;
+  if(windAge===0&&burst&&signal<(glitch.mode===1?18:5))continue;
   if((wave>.18&&signal<6)||(burst&&signal<30+chaos*65))char='01:/_+<>#'[signal%9];
-  const rowNoise=Math.sin(Math.floor(y/3)*13.17+tick*.71);
-  const px=(x+.5)*cw+chaos*chaos*(rowNoise*w*.26+Math.sin(x*.17+tick)*cw*5),py=(y+.5)*ch+chaos*chaos*Math.sin(Math.floor(x/7)*19.1+tick*.41)*h*.10;
+  if(xuanCell){const fixed=Math.min(4,Math.floor(xuanAge/120));const noise='01#%/\\<>_+';char=xuanIndex<fixed?'xuan'[xuanIndex]:noise[Math.floor(signalNoise(xuanIndex,Math.floor(xuanAge/62),xuanFault.count)*noise.length)];}
+  const rowShift=tearing?Math.round((signalNoise(1,band,tearStep)-.5)*cols*.52*chaos):0;
+  const localShift=cellNoise<chaos*.24?Math.round((signalNoise(x,y,cellStep+31)-.5)*12*chaos):0;
+  const stillOnScreen=1-THREE.MathUtils.smoothstep(cycle.phase,launch-.35,launch);
+  const sync=cycle.level>0?Math.max(stillOnScreen,restored):1;
+  const flicker=remaining*(1-THREE.MathUtils.smoothstep(chaos,.25,1)*.68*signalNoise(x,y,cellStep+59));
+  const travel=wind*wind*(2-wind);
+  const centerX=w*(.5+(signalNoise(x,y,windSeed+3)-.5)*.16);
+  const centerY=h*(.5+(signalNoise(x,y,windSeed+4)-.5)*.15);
+  const px=THREE.MathUtils.lerp((x+.5)*cw,centerX,travel)+(rowShift+localShift)*cw*sync;
+  const py=THREE.MathUtils.lerp((y+.5)*ch,centerY,travel);
   // Local 3D compression already displaces the geometry in both render passes.
   // Only short residual signal slips remain; no screen-space circular overlay.
   const faultStrength=Math.max(glitch.strength,chaos);
-  const slip=burst?(glitch.mode===2?Math.sin(y*.7+tick):y%3===0?-1:1)*cw*(glitch.mode===3?3.2:1.4)*faultStrength:0;
+  const slip=burst?(glitch.mode===2?Math.sin(y*.7+tick):y%3===0?-1:1)*cw*(glitch.mode===3?3.2:1.4)*faultStrength*sync:0;
   // Subpixel phosphor separation stays on silhouette and overlap boundaries.
   const edge=objectAt(x-1,y)!==id||objectAt(x+1,y)!==id||objectAt(x,y-1)!==id||objectAt(x,y+1)!==id;
   if(edge&&ink>.12){
-   ctx.globalAlpha=(.14+ink*.13)*(1+scanEnergy*.35);ctx.fillStyle='#ff7867';ctx.fillText(char,px+slip-.85,py);
+   ctx.globalAlpha=(.14+ink*.13)*(1+scanEnergy*.35)*remaining;ctx.fillStyle='#ff7867';ctx.fillText(char,px+slip-.85,py);
    ctx.fillStyle='#79aaff';ctx.fillText(char,px+slip+.85,py+.15);
-   ctx.globalAlpha=.08;ctx.fillStyle='#a3ffc7';ctx.fillText(char,px+slip,py-.4);
+   ctx.globalAlpha=.08*remaining;ctx.fillStyle='#a3ffc7';ctx.fillText(char,px+slip,py-.4);
   }
-  ctx.globalAlpha=clamp(.30+Math.pow(ink,.6)*.70+scanEnergy*.10,.30,1);ctx.fillStyle=violet?violetColor:'#ffffff';
+  ctx.globalAlpha=clamp(.30+Math.pow(ink,.6)*.70+scanEnergy*.10,.30,1);ctx.fillStyle=xuanCell?'#6000e8':violet?violetColor:'#ffffff';
   if(violet)ctx.globalAlpha=.9;
+  ctx.globalAlpha*=flicker;
   if(burst){const alpha=ctx.globalAlpha;ctx.globalAlpha=alpha*.32*faultStrength;
    ctx.fillStyle='#ff526e';ctx.fillText(char,px+slip+cw*(.5+chaos*3),py);ctx.fillStyle='#55bfff';ctx.fillText(char,px+slip-cw*(.5+chaos*3),py);
-   ctx.fillStyle=violet?violetColor:'#ffffff';ctx.globalAlpha=alpha;}
-  if(x===Math.floor(hud.x/cw)&&y===Math.floor(hud.y/ch)){hud.color=violet?violetColor:'#ffffff';hud.alpha=ctx.globalAlpha;}
-  ctx.fillText(char,px+slip,py);glow(char,px+slip,py,ink,'#ffffff');visibleCells++;
+   ctx.fillStyle=xuanCell?'#6000e8':violet?violetColor:'#ffffff';ctx.globalAlpha=alpha;}
+  if(x===Math.floor(hud.x/cw)&&y===Math.floor(hud.y/ch)){hud.color=xuanCell?'#6000e8':violet?violetColor:'#ffffff';hud.alpha=ctx.globalAlpha;}
+  markHudGlyph(px+slip,py,burst?cw*(.5+chaos*3):0);
+  ctx.fillText(char,px+slip,py);visibleCells++;
  }
- ctx.save();ctx.globalCompositeOperation='screen';ctx.globalAlpha=.42;ctx.filter='blur(3px)';ctx.drawImage(bloomCanvas,0,0,w,h);
- ctx.globalAlpha=.26;ctx.filter='blur(12px)';ctx.drawImage(bloomCanvas,0,0,w,h);ctx.restore();
  drawHUD(now);
  ctx.globalAlpha=1;qa.peakWaveCells=Math.max(qa.peakWaveCells,waveCells);qa.peakViolet=Math.max(qa.peakViolet,violetCells);frames++;
- qa.waveCells=waveCells;qa.visibleCells=visibleCells;qa.violetCells=violetCells;
+ qa.waveCells=waveCells;qa.visibleCells=visibleCells;qa.violetCells=violetCells;qa.windCells=windCells;
 }
 requestAnimationFrame(render);
 window.mff={get state(){return {frames,cols,rows,scale,paused,reducedMotion:reduced.matches,texture:'smooth-rounded',pulseMode:'mesh-geodesic-damped-wave',...qa,
  hud:{active:hud.active,engaged:hud.engaged,x:hud.x,y:hud.y,chars:hud.chars,color:hud.color,alpha:hud.alpha,defaultTags:hudTags.length},glitchMode:glitch.mode,
- cycle:{elapsed:cycle.elapsed,phase:cycle.phase,stage:cycle.stage,level:cycle.level,index:cycle.index,autoPulses:cycle.autoPulses},glass:{webgl2:!!glass,model:'Snell convex lens / two Fresnel rims'},hudLayout:{count:hudTags.length,revision:hudRevision,cards:hud.cards},
+ cycle:{elapsed:cycle.elapsed,phase:cycle.phase,stage:cycle.stage,level:cycle.level,index:cycle.index,autoPulses:cycle.autoPulses},hudLayout:{count:hudTags.length,revision:hudRevision,cards:hud.cards},
  ambient:{bloom:'pure-white',chromaticEdges:true,glitchCount:glitch.count,glitchStrength:glitch.strength,scanCount:scan.count,scanActive:scan.active,segments:scan.segments,scanHeads:scan.heads.map(h=>h.y)},
  activePulses:pulses.filter(Boolean).map(p=>({age:p.age,span:p.span,source:p.source,mesh:p.mesh})),
  meshes:graphs.map(g=>({name:g.mesh.name,vertices:g.map.length,nodes:g.points.length})),seamCells,emissiveCells};}};
