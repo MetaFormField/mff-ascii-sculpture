@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 const dir=import.meta.dirname,repo=path.resolve(dir,'../..');
-const read=n=>fs.readFileSync(path.join(dir,'src',n),'utf8');
+const read=n=>fs.readFileSync(path.join(dir,'src',n),'utf8').replace('__FOOTER_LOGO__','data:image/svg+xml;base64,'+fs.readFileSync(path.join(dir,'src/logo.svg')).toString('base64'));
 let three=fs.readFileSync(path.join(repo,'public/vendor/three.module.js'),'utf8');
 three=three.replace(/export\s*\{([^}]+)\};?\s*$/,'return {$1};');
 const script=`const THREE=(()=>{${three}})();\n${read('sculpture.js').replace(/^import[^\n]+\n/,'')}\n${read('effects.js')}\n${read('flat-hud.js')}\n${read('footer.js')}`.replace(/<\/script/gi,'<\\/script');

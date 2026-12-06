@@ -54702,7 +54702,7 @@ const idMaterials=group.children.map((mesh,i)=>new THREE.ShaderMaterial({
 const target=new THREE.WebGLRenderTarget(1,1,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter,depthBuffer:true});
 const raycaster=new THREE.Raycaster(),ndc=new THREE.Vector2();
 let w,h,cw,ch,cols,rows,pixels,ids,contactField,dpr;
-let scale=1,tx=0,ty=0,rx=0,ry=0,mouseX=0,mouseY=0,followX=0,followY=0;
+let scale=1,tx=0,ty=0,rx=0,ry=0,mouseX=0,mouseY=0,followX=0,followY=0,centerShiftX=0;
 let paused=false,time=0,last=0,frames=0,seamCells=0;
 const pulses=[null,null,null];let pulseSerial=0,lastPulseAt=-10000;
 const qa={pulseCount:0,peakWaveCells:0,peakViolet:0,minPressure:0,maxPressure:0,detour:0,unreachable:0};
@@ -54713,6 +54713,20 @@ function resize(){
  cols=Math.ceil(w/cw);rows=Math.ceil(h/ch);target.setSize(cols,rows);
  pixels=new Uint8Array(cols*rows*4);ids=new Uint8Array(cols*rows*4);contactField=new Float32Array(cols*rows);
  camera.aspect=w/h;camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(1180*Math.max(1,h/w)/(2*2450)));camera.updateProjectionMatrix();
+ // Measure the neutral silhouette, including perspective depth, rather than its origin.
+ const rotation=new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-.035,-.085,0));
+ function horizontalBounds(){
+  let left=Infinity,right=-Infinity;
+  for(let gi=0;gi<graphs.length;gi++)for(const point of graphs[gi].points){
+   const p=point.clone().add(rest[gi]).applyMatrix4(rotation).project(camera);
+   left=Math.min(left,p.x);right=Math.max(right,p.x);
+  }
+  return {left,right};
+ }
+ let bounds=horizontalBounds();
+ const span=bounds.right-bounds.left;
+ if(w<h&&span>1.76){camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov)/2)*span/1.76));camera.updateProjectionMatrix();bounds=horizontalBounds();}
+ centerShiftX=-(bounds.left+bounds.right)*.5*2450*Math.tan(THREE.MathUtils.degToRad(camera.fov)/2)*camera.aspect;
  ctx.font=`${ch.toFixed(2)}px "Courier New",monospace`;ctx.textBaseline='middle';ctx.textAlign='center';
  bloomCanvas.width=Math.round(w*dpr);bloomCanvas.height=Math.round(h*dpr);bloomCtx.setTransform(dpr,0,0,dpr,0,0);
  bloomCtx.font=ctx.font;bloomCtx.textBaseline='middle';bloomCtx.textAlign='center';
@@ -54761,6 +54775,9 @@ function launchPulse(x,y,automatic=false){
  waveUniforms.uGain.value.setComponent(slot,automatic?2.8:1);
  waveUniforms.uSpan.value.setComponent(slot,span);waveUniforms.uAge.value.setComponent(slot,0);
  qa.pulseCount++;lastPulseAt=now;
+ if(!automatic&&hit){
+  clickXuan.mesh=hit.object;clickXuan.local=hit.object.worldToLocal(source.clone());clickXuan.start=now;clickXuan.count++;
+ }
 }
 const hud={x:-100,y:-100,touch:false,engaged:false,active:false,next:0,chars:'',color:'#FFFFFF',alpha:1,params:[]};
 function trackHUD(e){hud.x=e.clientX;hud.y=e.clientY;hud.touch=e.pointerType==='touch';}
@@ -54795,6 +54812,19 @@ canvas.addEventListener('keydown',e=>{
 const glitch={next:performance.now()+5500,start:-10000,duration:280,count:0,strength:0,band:.4,mode:0,seed:0};
 const cycle={start:performance.now(),elapsed:0,index:0,phase:0,level:0,stage:'quiet',emitted:-1,autoPulses:0};
 const xuanFault={start:-1,x:-10,y:-10,count:0,cycleIndex:-1};
+const clickXuan={start:-10000,mesh:null,local:null,x:-10,y:-10,count:0};
+function updateClickXuan(now){
+ clickXuan.x=clickXuan.y=-10;
+ if(!clickXuan.mesh||now-clickXuan.start>=3480)return;
+ const p=clickXuan.local.clone().applyMatrix4(clickXuan.mesh.matrixWorld).project(camera);
+ const cx=Math.floor((p.x+1)*w/2/cw),cy=Math.floor((1-p.y)*h/2/ch),id=graphs.findIndex(g=>g.mesh===clickXuan.mesh)+1;
+ let best=Infinity;
+ for(let y=Math.max(0,cy-4);y<=Math.min(rows-1,cy+4);y++)for(let x=Math.max(0,cx-6);x<=Math.min(cols-4,cx+3);x++){
+  if(![0,1,2,3].every(d=>objectAt(x+d,y)===id))continue;
+  const distance=Math.hypot(x+1.5-cx,y-cy);
+  if(distance<best){best=distance;clickXuan.x=x;clickXuan.y=y;}
+ }
+}
 function updateXuanFault(now){
  if(reduced.matches||cycle.phase<3.5||cycle.phase>=9.7)return;
  if(!paused&&xuanFault.cycleIndex!==cycle.index){
@@ -54864,8 +54894,8 @@ function render(now){
  followX+=(mouseX-followX)*follow;followY+=(mouseY-followY)*follow;
  rx+=(tx-rx)*(1-Math.exp(-dt*9));ry+=(ty-ry)*(1-Math.exp(-dt*9));
  group.rotation.set(rx-.035+followY*.10+Math.sin(time*.34)*.035,ry-.085+followX*.15+Math.sin(time*.29)*.065,-followX*.018+Math.sin(time*.15)*.009);
- group.position.set(followX*16,-followY*12,0);group.scale.setScalar(scale);
- group.children.forEach((mesh,i)=>{const a=i*2.1,b=rest[i];mesh.position.set(b.x+Math.sin(time*.64+a)*6,b.y+Math.sin(time*.8+a)*11,b.z+Math.sin(time*.59+a)*12);mesh.rotation.set(Math.sin(time*.48+a)*.010,Math.sin(time*.53+a)*.015,Math.sin(time*.56+a)*.010);});
+ group.position.set(centerShiftX*scale+followX*16,-followY*12,0);group.scale.setScalar(scale);
+ group.children.forEach((mesh,i)=>{const a=i*2.1,b=rest[i];mesh.position.set(b.x+Math.sin(time*.64+a)*18,b.y+Math.sin(time*.8+a)*32,b.z+Math.sin(time*.59+a)*26);mesh.rotation.set(Math.sin(time*.48+a)*.018,Math.sin(time*.53+a)*.025,Math.sin(time*.56+a)*.018);});
  renderer.setRenderTarget(target);renderer.render(scene,camera);renderer.readRenderTargetPixels(target,0,0,cols,rows,pixels);
  renderer.shadowMap.autoUpdate=false;group.children.forEach((m,i)=>m.material=idMaterials[i]);renderer.render(scene,camera);
  renderer.readRenderTargetPixels(target,0,0,cols,rows,ids);group.children.forEach((m,i)=>m.material=surfaces[i]);renderer.shadowMap.autoUpdate=true;
@@ -54873,6 +54903,7 @@ function render(now){
  ctx.globalAlpha=1;ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);bloomCtx.clearRect(0,0,w,h);emissiveCells=seamCells=0;
  let waveCells=0,violetCells=0,visibleCells=0,windCells=0;const tick=Math.floor(now/110);
  updateXuanFault(now);
+ updateClickXuan(now);
  clearHudOccupancy();
  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
   const index=y*cols+x,i=((rows-y-1)*cols+x)*4,id=ids[i];if(!id)continue;
@@ -54900,15 +54931,17 @@ function render(now){
   if(wind>.02)windCells++;
   const burst=faultMask(x,y)||(chaos>.03&&(tearing||cellNoise<chaos*.7));
   const signal=(x*73+y*31+tick*19)%101;
-  const xuanAge=now-xuanFault.start,xuanIndex=x-xuanFault.x;
-  const xuanCell=cycle.phase<9.7&&y===xuanFault.y&&xuanIndex>=0&&xuanIndex<4&&xuanAge>=0&&xuanAge<3480;
+  const clicked=y===clickXuan.y&&x>=clickXuan.x&&x<clickXuan.x+4&&now-clickXuan.start<3480;
+  const fault=clicked?clickXuan:xuanFault;
+  const xuanAge=now-fault.start,xuanIndex=x-fault.x;
+  const xuanCell=(clicked||cycle.phase<9.7)&&y===fault.y&&xuanIndex>=0&&xuanIndex<4&&xuanAge>=0&&xuanAge<3480;
   const xuanPurple=xuanCell&&xuanAge<1480;
   const violet=xuanPurple||(!xuanCell&&((wave>.15&&signal<7)||(burst&&signal<48+chaos*22)||(glitch.strength>.25&&signal<8)));
   const violetColor=violets[(signal+glitch.seed+tick)%violets.length];
   if(violet)violetCells++;
-  if(windAge===0&&burst&&signal<(glitch.mode===1?18:5))continue;
+  if(!xuanCell&&windAge===0&&burst&&signal<(glitch.mode===1?18:5))continue;
   if((wave>.18&&signal<6)||(burst&&signal<30+chaos*65))char='01:/_+<>#'[signal%9];
-  if(xuanCell){const fixed=Math.min(4,Math.floor(xuanAge/120));const noise='01#%/\\<>_+';char=xuanIndex<fixed?'xuan'[xuanIndex]:noise[Math.floor(signalNoise(xuanIndex,Math.floor(xuanAge/62),xuanFault.count)*noise.length)];}
+  if(xuanCell){const fixed=Math.min(4,Math.floor(xuanAge/120));const noise='01#%/\\<>_+';char=xuanIndex<fixed?'xuan'[xuanIndex]:noise[Math.floor(signalNoise(xuanIndex,Math.floor(xuanAge/62),fault.count)*noise.length)];}
   const rowShift=tearing?Math.round((signalNoise(1,band,tearStep)-.5)*cols*.52*chaos):0;
   const localShift=cellNoise<chaos*.24?Math.round((signalNoise(x,y,cellStep+31)-.5)*12*chaos):0;
   const stillOnScreen=1-THREE.MathUtils.smoothstep(cycle.phase,launch-.35,launch);
@@ -55103,7 +55136,8 @@ function drawHUD(now){
   const card=placeHudCard(cards,148,38,ax,ay,t.side);
   if(!card)continue;
   const p=hud.params[i];
-  cards.push({...card,lines:[`${graph.mesh.name.toUpperCase()} / ${i+1}`,`SIG ${p?.signal||'.980'} P ${p?.phase||'0.0'}`]});
+  const titles={'M-front':'M-FRONT / 1 Meta','F-small':'F-LARGE / 3 Field','F-large':'F-SMALL / 2 Form'};
+  cards.push({...card,lines:[titles[graph.mesh.name],`SIG ${p?.signal||'.980'} P ${p?.phase||'0.0'}`]});
   connect(ax,ay,card,false,t.gi*100000+t.idx+hudRevision*1000);
  }
  const over=!!objectAt(Math.floor(hud.x/cw),Math.floor(hud.y/ch));
@@ -55132,7 +55166,7 @@ function drawHUD(now){
 
 const footer=document.createElement('footer');
 footer.style.cssText='position:fixed;left:20px;bottom:20px;z-index:3;pointer-events:none;color:#fff;font:12px/1.5 "Courier New",monospace;letter-spacing:.04em;text-shadow:0 0 5px #777';
-footer.innerHTML='<div id="footer-credit" style="opacity:0;transition:opacity 1s ease">xuan &amp; Metaform Field LAB</div><div id="footer-title" style="opacity:0;transition:opacity .35s ease" aria-label="ASCII sculpture 01"></div>';
+footer.innerHTML='<div id="footer-credit" style="opacity:0;transition:opacity 1s ease"><img src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzQ0IiBoZWlnaHQ9IjIxMyIgdmlld0JveD0iMCAwIDM0NCAyMTMiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxnIGNsaXAtcGF0aD0idXJsKCNjbGlwMF81MzJfMTQ1KSI+CjxwYXRoIGQ9Ik0yOS4xNTI1IDY4LjMxMzlMNTYuMzM3MyAxMzQuNzRIODIuMjEwMkwxMDkuMjg2IDY2LjgyNTdWMTM4LjQwNkgxMzguNDM4VjBIMTA0LjU0OEw2OS4wOTE1IDg4Ljk2NzhMMzIuNjg3MyAwSDBWMTM4LjQwNkgyOS4xNTI1VjY4LjMxMzlaIiBmaWxsPSJ3aGl0ZSIvPgo8cGF0aCBkPSJNMTU3LjY3OSAxMzguNDA2SDE4Ni44MzFWODQuOTc0OUgyMzQuMDIyVjU1LjkzNjFIMTg2LjgzMVYyOS4wMzg5SDI0MS45NjZWMEgxNTcuNjc5VjEzOC40MDZaIiBmaWxsPSJ3aGl0ZSIvPgo8cGF0aCBkPSJNMzQ0IDI5LjAzODlWMEgyNTkuNzEzVjEzOC40MDZIMjg4Ljg2NVY4NC45NzQ5SDMzNi4wNTZWNTUuOTM2MUgyODguODY1VjI5LjAzODlIMzQ0WiIgZmlsbD0id2hpdGUiLz4KPHBhdGggZD0iTTI3LjExMTggMTc2LjcwMVYxNDcuNjYzSDIzLjI4NTVMMTQuNzIxOSAxNjYuODI4TDYuMTIxOTMgMTQ3LjY2M0gyLjI5NTY1VjE3Ni43MDFINi4zMDQxM1YxNTcuMDY0TDEzLjI2NDMgMTcyLjY3MkgxNi4xNDMxTDIzLjEwMzMgMTU2LjcwMVYxNzYuNzAxSDI3LjExMThaIiBmaWxsPSJ3aGl0ZSIvPgo8cGF0aCBkPSJNNTMuMDU3NyAxNzYuNzAxVjE3Mi44MThIMzguNDA4NVYxNjQuMjE1SDUwLjg3MTJWMTYwLjMzMUgzOC40MDg1VjE1MS41NDdINTMuMDU3N1YxNDcuNjYzSDM4LjQwODVIMzYuMjk0OUgzNC4zMjcxVjE3Ni43MDFIMzYuMjk0OUgzOC40MDg1SDUzLjA1NzdaIiBmaWxsPSJ3aGl0ZSIvPgo8cGF0aCBkPSJNNjcuMTk2NiAxNzYuNzAxVjE1MS41NDdINzUuNDMyMlYxNDcuNjYzSDU0Ljg3OTZWMTUxLjU0N0g2My4xMTUyVjE3Ni43MDFINjcuMTk2NloiIGZpbGw9IndoaXRlIi8+CjxwYXRoIGQ9Ik05NC4yMzU2IDE3MC4zNDlMOTYuNDIyIDE3Ni43MzhIMTAwLjgzMUw5MC4wODEzIDE0Ny42OTlIODYuNTgzTDc1LjgzMyAxNzYuNzM4SDgwLjI0MjNMODIuNDI4OCAxNzAuMzQ5SDk0LjE5OTFIOTQuMjM1NlpNODguMzMyMiAxNTMuMjg5TDkyLjg4NzIgMTY2LjQ2NUg4My43NzcxTDg4LjMzMjIgMTUzLjI4OVoiIGZpbGw9IndoaXRlIi8+CjxwYXRoIGQ9Ik0xMDcuMjgxIDE0Ny42NjNIMTA1LjI3N1YxNzYuNzAxSDEwOS4zNThWMTY0LjQ2OUgxMjEuNDJWMTYwLjU4NUgxMDkuMzU4VjE1MS41NDdIMTIzLjYwN1YxNDcuNjYzSDEwOS4zNThIMTA3LjI4MVoiIGZpbGw9IndoaXRlIi8+CjxwYXRoIGQ9Ik0xNjkuOTk3IDE2My4zOEMxNzEuMjczIDE2Mi42OSAxNzIuMjU3IDE2MS43MSAxNzIuOTg2IDE2MC40NEMxNzMuNjc4IDE1OS4xNjkgMTc0LjA0MiAxNTcuNzE3IDE3NC4wNDIgMTU2LjA0OEMxNzQuMDQyIDE1NC4zNzggMTczLjY3OCAxNTIuOTI2IDE3Mi45ODYgMTUxLjY1NUMxNzIuMjkzIDE1MC4zODUgMTcxLjMwOSAxNDkuNDA1IDE3MC4wMzQgMTQ4LjcxNUMxNjguNzU4IDE0OC4wMjYgMTY3LjI2NCAxNDcuNjYzIDE2NS41ODggMTQ3LjY2M0gxNTRWMTc2LjczOEgxNTguMDgxVjE2NC40MzNIMTY0LjE2N0wxNzAuMzk4IDE3Ni43MzhIMTc1LjI0NUwxNjguNTAzIDE2My45NjFDMTY5LjAxNCAxNjMuODE1IDE2OS41MjQgMTYzLjYzNCAxNjkuOTk3IDE2My40MTZWMTYzLjM4Wk0xNTguMDgxIDE1MS41MUgxNjUuNzM0QzE2Ni41MzYgMTUxLjUxIDE2Ny4yMjggMTUxLjY5MiAxNjcuODExIDE1Mi4wNTVDMTY4LjM5NCAxNTIuNDE4IDE2OC44NjggMTUyLjk2MiAxNjkuMTk2IDE1My42NTJDMTY5LjUyNCAxNTQuMzQyIDE2OS42NyAxNTUuMTQgMTY5LjY3IDE1Ni4wMTFDMTY5LjY3IDE1Ni44ODIgMTY5LjUyNCAxNTcuNjgxIDE2OS4xOTYgMTU4LjM3MUMxNjguODY4IDE1OS4wNiAxNjguMzk0IDE1OS41NjkgMTY3LjgxMSAxNTkuOTY4QzE2Ny4xOTIgMTYwLjMzMSAxNjYuNTM2IDE2MC41MTIgMTY1LjczNCAxNjAuNTEySDE1OC4wODFWMTUxLjQ3NFYxNTEuNTFaIiBmaWxsPSJ3aGl0ZSIvPgo8cGF0aCBkPSJNMTQzLjY2OSAxNDguNjc5QzE0Mi4xMDMgMTQ3LjgwOCAxNDAuMzE3IDE0Ny4zMzYgMTM4LjI3NiAxNDcuMzM2QzEzNi4yMzYgMTQ3LjMzNiAxMzQuNDUgMTQ3Ljc3MiAxMzIuODgzIDE0OC42NzlDMTMxLjMxNiAxNDkuNTg2IDEzMC4xMTQgMTUwLjgyMSAxMjkuMjc1IDE1Mi40NTRDMTI4LjQzNyAxNTQuMDg3IDEyOCAxNTUuOTM5IDEyOCAxNTguMDhWMTY2LjMyQzEyOCAxNjguNDYyIDEyOC40MzcgMTcwLjMxMyAxMjkuMjc1IDE3MS45NDZDMTMwLjExNCAxNzMuNTggMTMxLjMxNiAxNzQuODE0IDEzMi44ODMgMTc1LjcyMUMxMzQuNDUgMTc2LjYyOSAxMzYuMjM2IDE3Ny4wNjQgMTM4LjI3NiAxNzcuMDY0QzE0MC4zMTcgMTc3LjA2NCAxNDIuMTAzIDE3Ni42MjkgMTQzLjY2OSAxNzUuNzIxQzE0NS4yMzYgMTc0Ljg1IDE0Ni40MDMgMTczLjU4IDE0Ny4yNzcgMTcxLjk0NkMxNDguMTE1IDE3MC4zMTMgMTQ4LjU1MyAxNjguNDYyIDE0OC41NTMgMTY2LjMyVjE1OC4wOEMxNDguNTUzIDE1NS45MzkgMTQ4LjExNSAxNTQuMDg3IDE0Ny4yNzcgMTUyLjQ1NEMxNDYuNDM5IDE1MC44MjEgMTQ1LjIzNiAxNDkuNTg2IDE0My42NjkgMTQ4LjY3OVpNMTQ0LjM2MiAxNjYuNDI5QzE0NC4zNjIgMTY3LjczNiAxNDQuMTA3IDE2OC44OTcgMTQzLjU5NyAxNjkuODc3QzE0My4wODYgMTcwLjg1NyAxNDIuMzk0IDE3MS42MiAxNDEuNDgzIDE3Mi4xNjRDMTQwLjU3MiAxNzIuNzA5IDEzOS41MTUgMTcyLjk2MyAxMzguMzEzIDE3Mi45NjNDMTM3LjExIDE3Mi45NjMgMTM2LjA1MyAxNzIuNzA5IDEzNS4xNDIgMTcyLjE2NEMxMzQuMjMxIDE3MS42MiAxMzMuNTAzIDE3MC44NTcgMTMzLjAyOSAxNjkuODc3QzEzMi41NTUgMTY4Ljg5NyAxMzIuMjY0IDE2Ny43MzYgMTMyLjI2NCAxNjYuNDI5VjE1Ny45MzVDMTMyLjI2NCAxNTYuNjI4IDEzMi41MTkgMTU1LjQ2NyAxMzMuMDI5IDE1NC40ODdDMTMzLjUzOSAxNTMuNTA3IDEzNC4yMzEgMTUyLjcwOCAxMzUuMTQyIDE1Mi4yQzEzNi4wNTMgMTUxLjY1NSAxMzcuMTEgMTUxLjQwMSAxMzguMzEzIDE1MS40MDFDMTM5LjUxNSAxNTEuNDAxIDE0MC41NzIgMTUxLjY1NSAxNDEuNDgzIDE1Mi4yQzE0Mi4zOTQgMTUyLjc0NCAxNDMuMTIzIDE1My41MDcgMTQzLjU5NyAxNTQuNDg3QzE0NC4xMDcgMTU1LjQ2NyAxNDQuMzYyIDE1Ni42MjggMTQ0LjM2MiAxNTcuOTM1VjE2Ni40MjlaIiBmaWxsPSJ3aGl0ZSIvPgo8cGF0aCBkPSJNMTkzLjkzNyAxNjYuODI4TDE4NS4zNzQgMTQ3LjY2M0gxODEuNTQ3VjE3Ni43MDFIMTg1LjUxOVYxNTcuMDY0TDE5Mi41MTYgMTcyLjY3MkgxOTUuMzU4TDIwMi4zMTkgMTU2LjcwMVYxNzYuNzAxSDIwNi4zMjdWMTQ3LjY2M0gyMDIuNTAxTDE5My45MzcgMTY2LjgyOFoiIGZpbGw9IndoaXRlIi8+CjxwYXRoIGQ9Ik00LjI5OTg5IDE4My45NjFIMi4yOTU2NVYyMTNINi40MTM0NVYyMDAuNzY3SDE4LjQzODlWMTk2Ljg4M0g2LjQxMzQ1VjE4Ny44NDVIMjAuNjYxOFYxODMuOTYxSDYuNDEzNDVINC4yOTk4OVoiIGZpbGw9IndoaXRlIi8+CjxwYXRoIGQ9Ik0yOS4zNzEyIDE4My45NjFIMjUuMjg5OFYyMTNIMjkuMzcxMlYxODMuOTYxWiIgZmlsbD0id2hpdGUiLz4KPHBhdGggZD0iTTM4LjU5MDcgMTgzLjk2MUgzNi41ODY0VjIxM0gzOC41OTA3SDQwLjY2NzhINTUuMzE2OVYyMDkuMTE2SDQwLjY2NzhWMjAwLjUxM0g1My4xMzA1VjE5Ni42MjlINDAuNjY3OFYxODcuODQ1SDU1LjMxNjlWMTgzLjk2MUg0MC42Njc4SDM4LjU5MDdaIiBmaWxsPSJ3aGl0ZSIvPgo8cGF0aCBkPSJNNjUuMjI4OCAxODMuOTYxSDYxLjE0NzVWMjEzSDYzLjE4ODFINjUuMjI4OEg3OS44NzhWMjA5LjExNkg2NS4yMjg4VjE4My45NjFaIiBmaWxsPSJ3aGl0ZSIvPgo8cGF0aCBkPSJNOTkuOTU2OSAxODUuMTU5Qzk4LjI4MDYgMTg0LjM2IDk2LjMxMjggMTgzLjkyNSA5My45NDQyIDE4My45MjVIODQuNjg4MlYyMTIuOTY0SDkzLjkwNzdDOTYuMjM5OSAyMTIuOTY0IDk4LjI0NDIgMjEyLjU2NCA5OS45MjA0IDIxMS43M0MxMDEuNTk3IDIxMC45MzEgMTAyLjgzNiAyMDkuNzMzIDEwMy43MSAyMDguMTcyQzEwNC41ODUgMjA2LjYxMSAxMDUuMDIyIDIwNC43MjQgMTA1LjAyMiAyMDIuNTQ2VjE5NC4zMDZDMTA1LjAyMiAxOTIuMDkyIDEwNC41ODUgMTkwLjI0MSAxMDMuNzEgMTg4LjY4QzEwMi44MzYgMTg3LjExOSAxMDEuNTYgMTg1LjkyMSA5OS45MjA0IDE4NS4xMjNMOTkuOTU2OSAxODUuMTU5Wk0xMDAuODMxIDIwMi43NjRDMTAwLjgzMSAyMDQuNzk2IDEwMC4yNDggMjA2LjM1NyA5OS4wNDU5IDIwNy40ODNDOTcuODQzMyAyMDguNjA4IDk2LjIwMzUgMjA5LjE1MiA5NC4wNTM1IDIwOS4xNTJIODguNzY5NlYxODcuODQ1SDk0LjA1MzVDOTYuMjAzNSAxODcuODQ1IDk3Ljg3OTggMTg4LjM5IDk5LjA0NTkgMTg5LjUxNUMxMDAuMjEyIDE5MC42NCAxMDAuODMxIDE5Mi4yMDEgMTAwLjgzMSAxOTQuMjM0VjIwMi44VjIwMi43NjRaIiBmaWxsPSJ3aGl0ZSIvPgo8L2c+CjxkZWZzPgo8Y2xpcFBhdGggaWQ9ImNsaXAwXzUzMl8xNDUiPgo8cmVjdCB3aWR0aD0iMzQ0IiBoZWlnaHQ9IjIxMyIgZmlsbD0id2hpdGUiLz4KPC9jbGlwUGF0aD4KPC9kZWZzPgo8L3N2Zz4K" alt="Metaform Field LAB" width="86" height="53.25" style="display:block;margin-bottom:12px"><div>xuan &amp; Metaform Field LAB</div></div><div id="footer-title" style="height:18px;opacity:0;transition:opacity .35s ease" aria-label="ASCII sculpture 01"></div>';
 document.body.appendChild(footer);
 const footerCredit=footer.querySelector('#footer-credit'),footerTitle=footer.querySelector('#footer-title');
 const footerStart=performance.now(),footerTarget='ASCII sculpture 01',footerGlyphs='01#%/\\<>_+*';

@@ -149,7 +149,8 @@ function drawHUD(now){
   const card=placeHudCard(cards,148,38,ax,ay,t.side);
   if(!card)continue;
   const p=hud.params[i];
-  cards.push({...card,lines:[`${graph.mesh.name.toUpperCase()} / ${i+1}`,`SIG ${p?.signal||'.980'} P ${p?.phase||'0.0'}`]});
+  const titles={'M-front':'M-FRONT / 1 Meta','F-small':'F-LARGE / 3 Field','F-large':'F-SMALL / 2 Form'};
+  cards.push({...card,lines:[titles[graph.mesh.name],`SIG ${p?.signal||'.980'} P ${p?.phase||'0.0'}`]});
   connect(ax,ay,card,false,t.gi*100000+t.idx+hudRevision*1000);
  }
  const over=!!objectAt(Math.floor(hud.x/cw),Math.floor(hud.y/ch));

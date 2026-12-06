@@ -92,7 +92,7 @@ const idMaterials=group.children.map((mesh,i)=>new THREE.ShaderMaterial({
 const target=new THREE.WebGLRenderTarget(1,1,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter,depthBuffer:true});
 const raycaster=new THREE.Raycaster(),ndc=new THREE.Vector2();
 let w,h,cw,ch,cols,rows,pixels,ids,contactField,dpr;
-let scale=1,tx=0,ty=0,rx=0,ry=0,mouseX=0,mouseY=0,followX=0,followY=0;
+let scale=1,tx=0,ty=0,rx=0,ry=0,mouseX=0,mouseY=0,followX=0,followY=0,centerShiftX=0;
 let paused=false,time=0,last=0,frames=0,seamCells=0;
 const pulses=[null,null,null];let pulseSerial=0,lastPulseAt=-10000;
 const qa={pulseCount:0,peakWaveCells:0,peakViolet:0,minPressure:0,maxPressure:0,detour:0,unreachable:0};
@@ -103,6 +103,20 @@ function resize(){
  cols=Math.ceil(w/cw);rows=Math.ceil(h/ch);target.setSize(cols,rows);
  pixels=new Uint8Array(cols*rows*4);ids=new Uint8Array(cols*rows*4);contactField=new Float32Array(cols*rows);
  camera.aspect=w/h;camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(1180*Math.max(1,h/w)/(2*2450)));camera.updateProjectionMatrix();
+ // Measure the neutral silhouette, including perspective depth, rather than its origin.
+ const rotation=new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-.035,-.085,0));
+ function horizontalBounds(){
+  let left=Infinity,right=-Infinity;
+  for(let gi=0;gi<graphs.length;gi++)for(const point of graphs[gi].points){
+   const p=point.clone().add(rest[gi]).applyMatrix4(rotation).project(camera);
+   left=Math.min(left,p.x);right=Math.max(right,p.x);
+  }
+  return {left,right};
+ }
+ let bounds=horizontalBounds();
+ const span=bounds.right-bounds.left;
+ if(w<h&&span>1.76){camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov)/2)*span/1.76));camera.updateProjectionMatrix();bounds=horizontalBounds();}
+ centerShiftX=-(bounds.left+bounds.right)*.5*2450*Math.tan(THREE.MathUtils.degToRad(camera.fov)/2)*camera.aspect;
  ctx.font=`${ch.toFixed(2)}px "Courier New",monospace`;ctx.textBaseline='middle';ctx.textAlign='center';
  bloomCanvas.width=Math.round(w*dpr);bloomCanvas.height=Math.round(h*dpr);bloomCtx.setTransform(dpr,0,0,dpr,0,0);
  bloomCtx.font=ctx.font;bloomCtx.textBaseline='middle';bloomCtx.textAlign='center';
@@ -151,6 +165,9 @@ function launchPulse(x,y,automatic=false){
  waveUniforms.uGain.value.setComponent(slot,automatic?2.8:1);
  waveUniforms.uSpan.value.setComponent(slot,span);waveUniforms.uAge.value.setComponent(slot,0);
  qa.pulseCount++;lastPulseAt=now;
+ if(!automatic&&hit){
+  clickXuan.mesh=hit.object;clickXuan.local=hit.object.worldToLocal(source.clone());clickXuan.start=now;clickXuan.count++;
+ }
 }
 const hud={x:-100,y:-100,touch:false,engaged:false,active:false,next:0,chars:'',color:'#FFFFFF',alpha:1,params:[]};
 function trackHUD(e){hud.x=e.clientX;hud.y=e.clientY;hud.touch=e.pointerType==='touch';}
@@ -185,6 +202,19 @@ canvas.addEventListener('keydown',e=>{
 const glitch={next:performance.now()+5500,start:-10000,duration:280,count:0,strength:0,band:.4,mode:0,seed:0};
 const cycle={start:performance.now(),elapsed:0,index:0,phase:0,level:0,stage:'quiet',emitted:-1,autoPulses:0};
 const xuanFault={start:-1,x:-10,y:-10,count:0,cycleIndex:-1};
+const clickXuan={start:-10000,mesh:null,local:null,x:-10,y:-10,count:0};
+function updateClickXuan(now){
+ clickXuan.x=clickXuan.y=-10;
+ if(!clickXuan.mesh||now-clickXuan.start>=3480)return;
+ const p=clickXuan.local.clone().applyMatrix4(clickXuan.mesh.matrixWorld).project(camera);
+ const cx=Math.floor((p.x+1)*w/2/cw),cy=Math.floor((1-p.y)*h/2/ch),id=graphs.findIndex(g=>g.mesh===clickXuan.mesh)+1;
+ let best=Infinity;
+ for(let y=Math.max(0,cy-4);y<=Math.min(rows-1,cy+4);y++)for(let x=Math.max(0,cx-6);x<=Math.min(cols-4,cx+3);x++){
+  if(![0,1,2,3].every(d=>objectAt(x+d,y)===id))continue;
+  const distance=Math.hypot(x+1.5-cx,y-cy);
+  if(distance<best){best=distance;clickXuan.x=x;clickXuan.y=y;}
+ }
+}
 function updateXuanFault(now){
  if(reduced.matches||cycle.phase<3.5||cycle.phase>=9.7)return;
  if(!paused&&xuanFault.cycleIndex!==cycle.index){
@@ -254,8 +284,8 @@ function render(now){
  followX+=(mouseX-followX)*follow;followY+=(mouseY-followY)*follow;
  rx+=(tx-rx)*(1-Math.exp(-dt*9));ry+=(ty-ry)*(1-Math.exp(-dt*9));
  group.rotation.set(rx-.035+followY*.10+Math.sin(time*.34)*.035,ry-.085+followX*.15+Math.sin(time*.29)*.065,-followX*.018+Math.sin(time*.15)*.009);
- group.position.set(followX*16,-followY*12,0);group.scale.setScalar(scale);
- group.children.forEach((mesh,i)=>{const a=i*2.1,b=rest[i];mesh.position.set(b.x+Math.sin(time*.64+a)*6,b.y+Math.sin(time*.8+a)*11,b.z+Math.sin(time*.59+a)*12);mesh.rotation.set(Math.sin(time*.48+a)*.010,Math.sin(time*.53+a)*.015,Math.sin(time*.56+a)*.010);});
+ group.position.set(centerShiftX*scale+followX*16,-followY*12,0);group.scale.setScalar(scale);
+ group.children.forEach((mesh,i)=>{const a=i*2.1,b=rest[i];mesh.position.set(b.x+Math.sin(time*.64+a)*18,b.y+Math.sin(time*.8+a)*32,b.z+Math.sin(time*.59+a)*26);mesh.rotation.set(Math.sin(time*.48+a)*.018,Math.sin(time*.53+a)*.025,Math.sin(time*.56+a)*.018);});
  renderer.setRenderTarget(target);renderer.render(scene,camera);renderer.readRenderTargetPixels(target,0,0,cols,rows,pixels);
  renderer.shadowMap.autoUpdate=false;group.children.forEach((m,i)=>m.material=idMaterials[i]);renderer.render(scene,camera);
  renderer.readRenderTargetPixels(target,0,0,cols,rows,ids);group.children.forEach((m,i)=>m.material=surfaces[i]);renderer.shadowMap.autoUpdate=true;
@@ -263,6 +293,7 @@ function render(now){
  ctx.globalAlpha=1;ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);bloomCtx.clearRect(0,0,w,h);emissiveCells=seamCells=0;
  let waveCells=0,violetCells=0,visibleCells=0,windCells=0;const tick=Math.floor(now/110);
  updateXuanFault(now);
+ updateClickXuan(now);
  clearHudOccupancy();
  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
   const index=y*cols+x,i=((rows-y-1)*cols+x)*4,id=ids[i];if(!id)continue;
@@ -290,15 +321,17 @@ function render(now){
   if(wind>.02)windCells++;
   const burst=faultMask(x,y)||(chaos>.03&&(tearing||cellNoise<chaos*.7));
   const signal=(x*73+y*31+tick*19)%101;
-  const xuanAge=now-xuanFault.start,xuanIndex=x-xuanFault.x;
-  const xuanCell=cycle.phase<9.7&&y===xuanFault.y&&xuanIndex>=0&&xuanIndex<4&&xuanAge>=0&&xuanAge<3480;
+  const clicked=y===clickXuan.y&&x>=clickXuan.x&&x<clickXuan.x+4&&now-clickXuan.start<3480;
+  const fault=clicked?clickXuan:xuanFault;
+  const xuanAge=now-fault.start,xuanIndex=x-fault.x;
+  const xuanCell=(clicked||cycle.phase<9.7)&&y===fault.y&&xuanIndex>=0&&xuanIndex<4&&xuanAge>=0&&xuanAge<3480;
   const xuanPurple=xuanCell&&xuanAge<1480;
   const violet=xuanPurple||(!xuanCell&&((wave>.15&&signal<7)||(burst&&signal<48+chaos*22)||(glitch.strength>.25&&signal<8)));
   const violetColor=violets[(signal+glitch.seed+tick)%violets.length];
   if(violet)violetCells++;
-  if(windAge===0&&burst&&signal<(glitch.mode===1?18:5))continue;
+  if(!xuanCell&&windAge===0&&burst&&signal<(glitch.mode===1?18:5))continue;
   if((wave>.18&&signal<6)||(burst&&signal<30+chaos*65))char='01:/_+<>#'[signal%9];
-  if(xuanCell){const fixed=Math.min(4,Math.floor(xuanAge/120));const noise='01#%/\\<>_+';char=xuanIndex<fixed?'xuan'[xuanIndex]:noise[Math.floor(signalNoise(xuanIndex,Math.floor(xuanAge/62),xuanFault.count)*noise.length)];}
+  if(xuanCell){const fixed=Math.min(4,Math.floor(xuanAge/120));const noise='01#%/\\<>_+';char=xuanIndex<fixed?'xuan'[xuanIndex]:noise[Math.floor(signalNoise(xuanIndex,Math.floor(xuanAge/62),fault.count)*noise.length)];}
   const rowShift=tearing?Math.round((signalNoise(1,band,tearStep)-.5)*cols*.52*chaos):0;
   const localShift=cellNoise<chaos*.24?Math.round((signalNoise(x,y,cellStep+31)-.5)*12*chaos):0;
   const stillOnScreen=1-THREE.MathUtils.smoothstep(cycle.phase,launch-.35,launch);
